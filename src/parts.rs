@@ -63,13 +63,15 @@ pub fn pill(id: &'static str, name: &'static str, count: Option<usize>, active: 
         .rounded_full()
         .border(px(0.5))
         .border_color(theme::chip_line())
+        .bg(theme::raised())
+        .text_size(px(12.))
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
         .map(|view| {
             if active {
                 view.bg(theme::pill()).text_color(theme::loud())
             } else {
-                view.hover(|style| style.bg(theme::card()))
+                view.hover(|style| style.bg(theme::pill()))
             }
         })
         .child(name)
@@ -87,8 +89,9 @@ pub fn round(id: &'static str) -> Stateful<Div> {
         .rounded_full()
         .border(px(0.5))
         .border_color(theme::chip_line())
+        .bg(theme::raised())
         .cursor_pointer()
-        .hover(|style| style.bg(theme::card()))
+        .hover(|style| style.bg(theme::pill()))
 }
 
 pub fn button(id: impl Into<ElementId>, name: &'static str) -> Stateful<Div> {

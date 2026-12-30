@@ -57,6 +57,7 @@ fn args() -> anyhow::Result<Args> {
 
 fn main() -> anyhow::Result<()> {
     let args = args()?;
+    theme::draw_text_as_thin_as_browsers_do();
     let cards = card::load(&args.data)?;
     let build = move |window: &mut Window, cx: &mut App| -> Entity<Board> {
         cx.new(|cx| {

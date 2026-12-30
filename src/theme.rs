@@ -1,6 +1,6 @@
-use std::borrow::Cow;
+use std::{borrow::Cow, sync::Arc};
 
-use gpui::{AssetSource, Hsla, SharedString, rgb};
+use gpui::{AssetSource, FontFeatures, Hsla, SharedString, rgb};
 
 pub const FONT: &str = "Inter";
 
@@ -10,6 +10,25 @@ pub fn fonts() -> Vec<Cow<'static, [u8]>> {
         Cow::Borrowed(include_bytes!("../assets/Inter-Medium.ttf").as_slice()),
     ]
 }
+
+pub fn even_digits() -> FontFeatures {
+    FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
+}
+
+#[cfg(target_os = "macos")]
+pub fn draw_text_as_thin_as_browsers_do() {
+    use core_foundation::{base::TCFType, number::CFNumber, string::CFString};
+    use core_foundation_sys::preferences::{CFPreferencesSetAppValue, kCFPreferencesCurrentApplication};
+
+    let name = CFString::from_static_string("AppleFontSmoothing");
+    let off = CFNumber::from(0);
+    unsafe {
+        CFPreferencesSetAppValue(name.as_concrete_TypeRef(), off.as_CFTypeRef(), kCFPreferencesCurrentApplication);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn draw_text_as_thin_as_browsers_do() {}
 
 pub fn frame() -> Hsla {
     rgb(0x090909).into()
@@ -24,7 +43,7 @@ pub fn card() -> Hsla {
     rgb(0x1a1a1a).into()
 }
 pub fn card_active() -> Hsla {
-    rgb(0x222224).into()
+    rgb(0x202326).into()
 }
 pub fn line() -> Hsla {
     rgb(0x212121).into()
@@ -35,11 +54,14 @@ pub fn chip_line() -> Hsla {
 pub fn focus_line() -> Hsla {
     rgb(0x4a4a50).into()
 }
+pub fn raised() -> Hsla {
+    rgb(0x1c1c1c).into()
+}
 pub fn pill() -> Hsla {
     rgb(0x29292b).into()
 }
 pub fn loud() -> Hsla {
-    rgb(0xf5f5f5).into()
+    rgb(0xffffff).into()
 }
 pub fn quiet() -> Hsla {
     rgb(0x9d9d9f).into()
@@ -111,7 +133,7 @@ const ICONS: &[(&str, &str)] = &[
     ),
     (
         "add",
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M7 2.5v9M2.5 7h9" stroke="black" stroke-width="1.4" stroke-linecap="round"/></svg>"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M7 3.4v7.2M3.4 7h7.2" stroke="black" stroke-width="1.3" stroke-linecap="round"/></svg>"#,
     ),
 ];
 

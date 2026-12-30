@@ -519,6 +519,8 @@ name = "board"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "core-foundation",
+ "core-foundation-sys",
  "gpui",
  "gpui_platform",
  "image",
