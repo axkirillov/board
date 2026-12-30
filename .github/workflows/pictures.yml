@@ -15,7 +15,11 @@ concurrency:
 
 jobs:
   draw:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -36,6 +40,6 @@ jobs:
           sips -g pixelWidth -g pixelHeight pictures/*.png
       - uses: actions/upload-artifact@v7
         with:
-          name: pictures
+          name: pictures-${{ matrix.os }}
           path: pictures
           if-no-files-found: error
