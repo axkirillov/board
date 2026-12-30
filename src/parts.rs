@@ -3,7 +3,8 @@ use gpui::{
 };
 
 use crate::{
-    state::{Board, Lane},
+    menu,
+    state::{Board, Lane, Mode, Tab},
     theme,
 };
 
@@ -159,6 +160,23 @@ impl Render for Board {
             .key_context("Board")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
+            .on_action(cx.listener(|board, _: &menu::NewNote, _, cx| {
+                board.begin_note();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|board, _: &menu::Find, _, cx| {
+                board.mode = Mode::Find;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|board, _: &menu::Refresh, _, cx| board.refresh(true, cx)))
+            .on_action(cx.listener(|board, _: &menu::ShowBoard, _, cx| {
+                board.show(Tab::Board);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|board, _: &menu::ShowBlocked, _, cx| {
+                board.show(Tab::Blocked);
+                cx.notify();
+            }))
             .relative()
             .size_full()
             .p(px(8.))

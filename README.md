@@ -12,7 +12,15 @@ cargo run -- --config example.toml
 
 The example uses invented tickets, and its commands only print what they would do.
 
-To install it, run `cargo install --path .`, then write `~/.config/board/config.toml` and run `board`.
+## Install the app
+
+```sh
+scripts/install
+```
+
+This builds `Board.app`, puts it into `~/Applications` and links the `board` command into `~/.local/bin`. Write `~/.config/board/config.toml` first, then open Board like any other app.
+
+The app does not see the `PATH` of your terminal, so your commands should use full paths or set `PATH` themselves.
 
 ## Configuration
 
@@ -100,7 +108,7 @@ Only `key`, `title` and `status` are required. `status` is `todo`, `progress`, `
 | Arrow keys, or h j k l | Move between tickets |
 | Return | Start or open the ticket |
 | / or ⌘F | Find a ticket |
-| n | Write a note |
+| n or ⌘N | Write a note |
 | e | Edit the note; saving it empty removes it |
 | o | Open the ticket in the browser |
 | d | Change how far back Done goes |

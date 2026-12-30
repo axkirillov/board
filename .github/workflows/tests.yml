@@ -24,15 +24,29 @@ jobs:
         run: cargo test --locked
       - name: Build without pictures
         run: cargo check --locked --no-default-features
-      - name: Control an open window
-        timeout-minutes: 3
-        env:
-          BOARD_CONFIG: example.toml
+
+  app:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - name: Install the app
         run: |
-          board=target/debug/board
-          $board list
-          $board > window.log 2>&1 &
+          mkdir -p ~/.config/board
+          cp example.toml ~/.config/board/config.toml
+          cp example.json ~/.config/board/
+          scripts/install
+          codesign --verify --strict ~/Applications/Board.app
+          file ~/Applications/Board.app/Contents/Resources/board.icns
+      - name: Control the open app
+        timeout-minutes: 3
+        run: |
+          board=~/.local/bin/board
+          $board
           for _ in $(seq 60); do $board find 2>/dev/null && break; sleep 1; done
+          test "$(pgrep -x board | wc -l)" -eq 1
+          test "$(ps -o ppid= -p "$(pgrep -x board)" | tr -d ' ')" -eq 1
           $board select SHOP-14
           $board shot selected.png
           $board tab blocked
@@ -43,13 +57,16 @@ jobs:
           $board tab board
           $board shot noted.png
           if $board select SHOP-999; then exit 1; fi
-          kill %1
-          cat window.log
+          open -a ~/Applications/Board.app
+          sleep 2
+          screencapture -x screen.png
+          test "$(pgrep -x board | wc -l)" -eq 1
+          osascript -e 'tell application "Board" to quit'
+          for _ in $(seq 10); do pgrep -x board || break; sleep 1; done
+          if pgrep -x board; then exit 1; fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: window
-          path: |
-            *.png
-            window.log
+          name: app
+          path: "*.png"
           if-no-files-found: ignore

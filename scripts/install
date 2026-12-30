@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+
+app=$(scripts/bundle | tail -1)
+mkdir -p "$HOME/Applications" "$HOME/.local/bin"
+rsync -a --delete "$app/" "$HOME/Applications/Board.app/"
+ln -sf "$HOME/Applications/Board.app/Contents/MacOS/board" "$HOME/.local/bin/board"
+echo "Installed $HOME/Applications/Board.app"

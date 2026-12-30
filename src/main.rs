@@ -1,4 +1,5 @@
 mod book;
+mod bundle;
 #[cfg(feature = "capture")]
 mod capture;
 mod card;
@@ -6,6 +7,7 @@ mod columns;
 mod config;
 mod jira;
 mod link;
+mod menu;
 mod parts;
 mod shell;
 mod state;
@@ -117,10 +119,25 @@ struct Listed<'a> {
 }
 
 fn main() -> anyhow::Result<()> {
-    let args = Args::parse();
-    let path = args.config.map_or_else(config::default_path, Ok)?;
+    let result = run(Args::parse());
+    if let Err(error) = &result
+        && bundle::opened_from_finder()
+    {
+        bundle::complain(error);
+    }
+    result
+}
+
+fn run(args: Args) -> anyhow::Result<()> {
+    let chosen = args.config;
+    let path = chosen.clone().map_or_else(config::default_path, Ok)?;
     let book = Book::open(Config::load(&path)?)?;
-    let Some(command) = args.command else { return show(book) };
+    let Some(command) = args.command else {
+        if link::send(&book.socket(), &Request::Show)?.is_some() || bundle::hand_over(chosen.as_deref())? {
+            return Ok(());
+        }
+        return show(book);
+    };
     match command {
         Command::List { column, done_since, find, json } => {
             freshen(&book)?;
@@ -266,13 +283,11 @@ fn build(book: Arc<Book>, view: View, window: &mut Window, cx: &mut App) -> Enti
 }
 
 fn show(book: Book) -> anyhow::Result<()> {
-    if link::send(&book.socket(), &Request::Show)?.is_some() {
-        return Ok(());
-    }
     let calls = link::listen(&book.socket())?;
     theme::draw_text_as_thin_as_browsers_do();
     gpui_platform::application().with_assets(theme::Icons).run(move |cx: &mut App| {
         cx.text_system().add_fonts(theme::fonts()).expect("the bundled fonts load");
+        menu::install(cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, WINDOW_SIZE, cx))),
             titlebar: Some(TitlebarOptions {
