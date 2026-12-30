@@ -101,6 +101,10 @@ impl Book {
         read(&self.folder.join("tickets.json"))
     }
 
+    pub fn has_loaded(&self) -> bool {
+        self.shelves().is_ok_and(|shelves| !shelves.is_empty())
+    }
+
     pub fn refresh(&self, everything: bool) -> anyhow::Result<Vec<String>> {
         let shelves = self.shelves()?;
         let now = Utc::now();

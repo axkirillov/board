@@ -34,7 +34,8 @@ jobs:
       - name: Install the app
         run: |
           mkdir -p ~/.config/board
-          cp example.toml ~/.config/board/config.toml
+          sed 's/cat example.json/sleep 15 \&\& cat example.json/' example.toml > ~/.config/board/config.toml
+          grep 'sleep 15' ~/.config/board/config.toml
           cp example.json ~/.config/board/
           scripts/install
           codesign --verify --strict ~/Applications/Board.app
@@ -45,6 +46,9 @@ jobs:
           board=~/.local/bin/board
           $board
           for _ in $(seq 60); do $board find 2>/dev/null && break; sleep 1; done
+          sleep 2
+          screencapture -x loading.png
+          for _ in $(seq 40); do $board select SHOP-14 && break; sleep 1; done
           test "$(pgrep -x board | wc -l)" -eq 1
           test "$(ps -o ppid= -p "$(pgrep -x board)" | tr -d ' ')" -eq 1
           $board select SHOP-14

@@ -129,7 +129,7 @@ pub fn typed(text: &str, hint: &'static str, active: bool) -> impl IntoElement +
 
 impl Board {
     fn toast(&self) -> Option<AnyElement> {
-        self.message.clone().map(|message| {
+        self.message.clone().or_else(|| self.first_load.then(|| "Loading your tickets".into())).map(|message| {
             div()
                 .absolute()
                 .bottom(px(24.))

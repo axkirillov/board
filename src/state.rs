@@ -86,6 +86,7 @@ pub struct Board {
     pub since: Since,
     pub busy: HashSet<String>,
     pub refreshing: bool,
+    pub first_load: bool,
     pub trouble: Option<String>,
     pub cards: Vec<Card>,
     pub tab: Tab,
@@ -107,6 +108,7 @@ impl Board {
             since: Since::Today,
             busy: HashSet::new(),
             refreshing: false,
+            first_load: false,
             trouble: None,
             cards: Vec::new(),
             tab,
@@ -139,6 +141,7 @@ impl Board {
             return;
         }
         self.refreshing = true;
+        self.first_load = !self.book.has_loaded();
         cx.notify();
         let book = self.book.clone();
         let work = cx.background_spawn(async move { book.refresh(everything) });
@@ -146,6 +149,7 @@ impl Board {
             let result = work.await;
             board.update(cx, |board, cx| {
                 board.refreshing = false;
+                board.first_load = false;
                 board.trouble = match result {
                     Ok(problems) if problems.is_empty() => None,
                     Ok(problems) => Some(problems.join("; ")),
