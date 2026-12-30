@@ -26,8 +26,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build
         run: cargo build --locked --features capture
-      - name: Show the display and the graphics device
-        run: system_profiler SPDisplaysDataType
       - name: Draw
         timeout-minutes: 5
         run: |
@@ -35,6 +33,7 @@ jobs:
           draw() { target/debug/board --data example.json "$@"; }
           draw --tab board --capture pictures/board.png
           draw --tab blocked --capture pictures/blocked.png
+          draw --step move:560,480 --capture pictures/pointer.png
           draw --step key:n --step "type:Ask the shop team about gift cards" --capture pictures/note.png
           draw --step key:/ --step type:price --capture pictures/find.png
           sips -g pixelWidth -g pixelHeight pictures/*.png

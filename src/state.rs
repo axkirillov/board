@@ -108,7 +108,7 @@ impl Board {
     }
 
     pub fn blocked(&self) -> usize {
-        self.cards.iter().filter(|card| card.is_blocked()).count()
+        self.cards.iter().filter(|card| card.is_blocked() && card.matches(&self.words)).count()
     }
 
     fn rows(&self) -> Vec<Vec<usize>> {

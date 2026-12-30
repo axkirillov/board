@@ -6,17 +6,18 @@ mod parts;
 mod state;
 mod theme;
 
-use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, prelude::*, px, size};
+use gpui::{App, Bounds, Entity, Pixels, Size, TitlebarOptions, Window, WindowBounds, WindowOptions, point, prelude::*, px, size};
 use state::{Board, Tab};
+
+const WINDOW_SIZE: Size<Pixels> = size(px(1440.), px(900.));
 
 struct Args {
     data: String,
     tab: Tab,
     select: Option<String>,
-    background: bool,
-    #[cfg_attr(not(feature = "capture"), allow(dead_code))]
+    #[cfg(feature = "capture")]
     capture: Option<String>,
-    #[cfg_attr(not(feature = "capture"), allow(dead_code))]
+    #[cfg(feature = "capture")]
     steps: Vec<String>,
 }
 
@@ -25,8 +26,9 @@ fn args() -> anyhow::Result<Args> {
         data: String::new(),
         tab: Tab::Board,
         select: None,
-        background: false,
+        #[cfg(feature = "capture")]
         capture: None,
+        #[cfg(feature = "capture")]
         steps: Vec::new(),
     };
     let mut words = std::env::args().skip(1);
@@ -42,68 +44,61 @@ fn args() -> anyhow::Result<Args> {
                 }
             }
             "--select" => parsed.select = Some(value()?),
-            "--background" => parsed.background = true,
+            #[cfg(feature = "capture")]
             "--capture" => parsed.capture = Some(value()?),
+            #[cfg(feature = "capture")]
             "--step" => parsed.steps.push(value()?),
             other => anyhow::bail!("unknown option {other}"),
         }
     }
-    anyhow::ensure!(!parsed.data.is_empty(), "usage: board --data <tickets.json> [--tab board|blocked] [--select <key>] [--background]");
+    anyhow::ensure!(!parsed.data.is_empty(), "usage: board --data <tickets.json> [--tab board|blocked] [--select <key>]");
     Ok(parsed)
 }
 
 fn main() -> anyhow::Result<()> {
     let args = args()?;
     let cards = card::load(&args.data)?;
-    gpui_platform::application()
-        .with_assets(theme::Icons)
-        .run(move |cx: &mut App| {
-            let hidden = args.capture.is_some();
-            let quiet = hidden || args.background;
-            cx.text_system().add_fonts(theme::fonts()).expect("the bundled fonts load");
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                    None,
-                    size(px(1440.), px(900.)),
-                    cx,
-                ))),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("Board".into()),
-                    appears_transparent: true,
-                    traffic_light_position: Some(point(px(22.), px(23.))),
-                }),
-                show: !hidden,
-                focus: !quiet,
-                window_min_size: Some(size(px(640.), px(480.))),
-                ..Default::default()
-            };
-            let Args { tab, select, capture: target, steps: _steps, .. } = args;
-            let window = cx.open_window(options, move |window, cx| {
-                cx.new(|cx| {
-                    let mut board = Board::new(cards, tab, window, cx);
-                    if let Some(key) = &select {
-                        board.select_key(key);
-                    }
-                    board
-                })
-            });
-            cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
-                    cx.quit();
-                }
-            })
-            .detach();
-            if !quiet {
-                cx.activate(true);
+    let build = move |window: &mut Window, cx: &mut App| -> Entity<Board> {
+        cx.new(|cx| {
+            let mut board = Board::new(cards, args.tab, window, cx);
+            if let Some(key) = &args.select {
+                board.select_key(key);
             }
-            cx.spawn(async move |_cx| {
-                let _window = window.await.expect("the window opens");
-                #[cfg(feature = "capture")]
-                if let Some(path) = target {
-                    capture::run(_window, path, _steps, _cx).await;
-                }
-            })
-            .detach();
-        });
+            board
+        })
+    };
+    #[cfg(feature = "capture")]
+    if let Some(target) = &args.capture {
+        return capture::run(build, target, &args.steps);
+    }
+    show(build);
     Ok(())
+}
+
+fn show(build: impl FnOnce(&mut Window, &mut App) -> Entity<Board> + 'static) {
+    gpui_platform::application().with_assets(theme::Icons).run(move |cx: &mut App| {
+        cx.text_system().add_fonts(theme::fonts()).expect("the bundled fonts load");
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, WINDOW_SIZE, cx))),
+            titlebar: Some(TitlebarOptions {
+                title: Some("Board".into()),
+                appears_transparent: true,
+                traffic_light_position: Some(point(px(22.), px(23.))),
+            }),
+            window_min_size: Some(size(px(640.), px(480.))),
+            ..Default::default()
+        };
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        let window = cx.open_window(options, build);
+        cx.activate(true);
+        cx.spawn(async move |_| {
+            window.await.expect("the window opens");
+        })
+        .detach();
+    });
 }
