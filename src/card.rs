@@ -2,43 +2,27 @@ use serde::Deserialize;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Column {
+pub enum Status {
     Todo,
-    Blocked,
-    Started,
+    Progress,
+    Review,
     Done,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Turn {
-    Running,
-    You,
-    Others,
-    Date,
-    None,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct Blocker {
-    pub key: String,
-    pub title: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Card {
     pub key: String,
     pub title: String,
-    pub lead: String,
-    pub column: Column,
-    pub review: bool,
+    pub status: Status,
     pub kind: String,
     pub priority: String,
-    pub at: String,
-    pub blockers: Vec<Blocker>,
+    pub when: String,
+    #[serde(default)]
     pub url: String,
-    pub turn: Turn,
-    pub group: String,
+    #[serde(default)]
+    pub blockers: Vec<String>,
+    #[serde(default)]
+    pub flagged: bool,
 }
 
 impl Card {
@@ -46,17 +30,18 @@ impl Card {
         Self {
             key: String::new(),
             title,
-            lead: String::new(),
-            column: Column::Todo,
-            review: false,
+            status: Status::Todo,
             kind: "Note".into(),
             priority: String::new(),
-            at: String::new(),
-            blockers: Vec::new(),
+            when: "Written just now".into(),
             url: String::new(),
-            turn: Turn::None,
-            group: String::new(),
+            blockers: Vec::new(),
+            flagged: false,
         }
+    }
+
+    pub fn is_blocked(&self) -> bool {
+        self.status == Status::Todo && (self.flagged || !self.blockers.is_empty())
     }
 
     pub fn name(&self) -> &str {
@@ -64,7 +49,7 @@ impl Card {
     }
 
     pub fn matches(&self, words: &str) -> bool {
-        let hay = format!("{} {} {} {}", self.key, self.title, self.group, self.kind).to_lowercase();
+        let hay = format!("{} {} {}", self.key, self.title, self.kind).to_lowercase();
         words.to_lowercase().split_whitespace().all(|word| hay.contains(word))
     }
 }

@@ -1,13 +1,11 @@
-use std::collections::{HashMap, HashSet};
-
 use gpui::{Context, FocusHandle, KeyDownEvent, ScrollHandle, Window};
 
-use crate::card::{Card, Column, Turn};
+use crate::card::{Card, Status};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Layout {
+pub enum Tab {
     Board,
-    Finder,
+    Blocked,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -17,76 +15,74 @@ pub enum Mode {
     Note,
 }
 
-#[derive(Clone, PartialEq, Eq, Hash, Debug)]
-pub enum Spot {
-    Card(usize),
-    Group(Turn, String),
-    Section(Column),
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Lane {
+    Todo,
+    Progress,
+    Review,
+    Done,
+    Waiting,
+    Flagged,
 }
 
-pub struct Group {
-    pub name: String,
-    pub cards: Vec<usize>,
-}
+impl Lane {
+    pub fn title(self) -> &'static str {
+        match self {
+            Lane::Todo => "To do",
+            Lane::Progress => "In progress",
+            Lane::Review => "In review",
+            Lane::Done => "Done",
+            Lane::Waiting => "Waiting for a ticket",
+            Lane::Flagged => "Flagged",
+        }
+    }
 
-pub struct Started {
-    pub turn: Turn,
-    pub title: &'static str,
-    pub groups: Vec<Group>,
-}
-
-impl Started {
-    pub fn count(&self) -> usize {
-        self.groups.iter().map(|group| group.cards.len()).sum()
+    fn holds(self, card: &Card) -> bool {
+        match self {
+            Lane::Todo => card.status == Status::Todo && !card.is_blocked(),
+            Lane::Progress => card.status == Status::Progress,
+            Lane::Review => card.status == Status::Review,
+            Lane::Done => card.status == Status::Done,
+            Lane::Waiting => card.is_blocked() && !card.blockers.is_empty(),
+            Lane::Flagged => card.is_blocked() && card.blockers.is_empty(),
+        }
     }
 }
 
-fn fold_singles(groups: &mut Vec<Group>) {
-    groups.sort_by_key(|group| std::cmp::Reverse(group.cards.len()));
-    let from = groups.partition_point(|group| group.cards.len() > 1);
-    if groups.len() - from > 2 {
-        let cards = groups.drain(from..).flat_map(|group| group.cards).collect();
-        groups.push(Group { name: SINGLES.into(), cards });
+impl Tab {
+    pub fn lanes(self) -> &'static [Lane] {
+        match self {
+            Tab::Board => &[Lane::Todo, Lane::Progress, Lane::Review, Lane::Done],
+            Tab::Blocked => &[Lane::Waiting, Lane::Flagged],
+        }
     }
 }
-
-const SINGLES: &str = "Others, one each";
-
-pub struct Link {
-    pub card: usize,
-    pub above: bool,
-    pub below: bool,
-}
-
-pub const COLUMNS: [Column; 4] = [Column::Todo, Column::Blocked, Column::Started, Column::Done];
 
 pub struct Board {
     pub cards: Vec<Card>,
-    pub layout: Layout,
-    pub at: Option<Spot>,
+    pub tab: Tab,
+    pub at: Option<usize>,
     pub mode: Mode,
     pub words: String,
     pub note: String,
     pub message: Option<String>,
-    pub open: HashSet<Spot>,
-    pub scrolls: HashMap<Column, ScrollHandle>,
+    pub scrolls: [ScrollHandle; 4],
     pub focus: FocusHandle,
 }
 
 impl Board {
-    pub fn new(cards: Vec<Card>, layout: Layout, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(cards: Vec<Card>, tab: Tab, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let mut board = Self {
             cards,
-            layout,
+            tab,
             at: None,
             mode: Mode::Browse,
             words: String::new(),
             note: String::new(),
             message: None,
-            open: HashSet::from([Spot::Section(Column::Todo)]),
-            scrolls: COLUMNS.into_iter().map(|column| (column, ScrollHandle::new())).collect(),
+            scrolls: std::array::from_fn(|_| ScrollHandle::new()),
             focus,
         };
         board.at = board.first();
@@ -96,163 +92,62 @@ impl Board {
     #[cfg(feature = "capture")]
     pub fn state(&self) -> String {
         format!(
-            "{:?} at={:?} words={:?} shown={} message={}",
-            self.layout,
-            self.at.as_ref().map(|spot| match spot {
-                Spot::Card(index) => self.cards[*index].name().to_string(),
-                other => format!("{other:?}"),
-            }),
+            "{:?} at={:?} words={:?} shown={:?} message={}",
+            self.tab,
+            self.at.map(|index| self.cards[index].name()),
             self.words,
-            COLUMNS.iter().map(|column| self.count(*column)).sum::<usize>(),
+            self.rows().iter().map(Vec::len).collect::<Vec<_>>(),
             self.message.as_deref().unwrap_or("-"),
         )
     }
 
-    pub fn first(&self) -> Option<Spot> {
-        self.rows().into_iter().flatten().find(|spot| matches!(spot, Spot::Card(_)))
+    pub fn pick(&self, lane: Lane) -> Vec<usize> {
+        (0..self.cards.len())
+            .filter(|index| lane.holds(&self.cards[*index]) && self.cards[*index].matches(&self.words))
+            .collect()
+    }
+
+    pub fn blocked(&self) -> usize {
+        self.cards.iter().filter(|card| card.is_blocked()).count()
+    }
+
+    fn rows(&self) -> Vec<Vec<usize>> {
+        self.tab.lanes().iter().map(|lane| self.pick(*lane)).collect()
+    }
+
+    fn first(&self) -> Option<usize> {
+        self.rows().into_iter().flatten().next()
     }
 
     pub fn select_key(&mut self, key: &str) {
         let Some(index) = self.cards.iter().position(|card| card.key == key) else { return };
-        if self.cards[index].column == Column::Started {
-            let home = self.started().into_iter().find_map(|part| {
-                let group = part.groups.into_iter().find(|group| group.cards.contains(&index))?;
-                Some(Spot::Group(part.turn, group.name))
-            });
-            self.open.extend(home);
-        }
-        self.open.insert(Spot::Section(self.cards[index].column));
-        self.at = Some(Spot::Card(index));
+        self.tab = if self.cards[index].is_blocked() { Tab::Blocked } else { Tab::Board };
+        self.at = Some(index);
+        self.reveal();
     }
 
-    pub fn pick(&self, wanted: impl Fn(&Card) -> bool) -> Vec<usize> {
-        let shown = |card: &Card| wanted(card) && card.matches(&self.words);
-        (0..self.cards.len()).filter(|index| shown(&self.cards[*index])).collect()
-    }
-
-    pub fn count(&self, column: Column) -> usize {
-        self.pick(|card| card.column == column).len()
-    }
-
-    pub fn started(&self) -> Vec<Started> {
-        [
-            (Turn::Running, "Agent working"),
-            (Turn::You, "Waiting for you"),
-            (Turn::Others, "Waiting for someone else"),
-            (Turn::Date, "Waiting for a date or an event"),
-            (Turn::None, "No session"),
-        ]
-        .into_iter()
-        .map(|(turn, title)| {
-            let mut groups: Vec<Group> = Vec::new();
-            for index in self.pick(|card| card.column == Column::Started && card.turn == turn) {
-                let name = &self.cards[index].group;
-                match groups.iter_mut().find(|group| &group.name == name) {
-                    Some(group) => group.cards.push(index),
-                    None => groups.push(Group { name: name.clone(), cards: vec![index] }),
-                }
-            }
-            match turn {
-                Turn::Date => groups.sort_by_key(|group| (!group.name.starts_with(char::is_numeric), group.name.clone())),
-                _ => fold_singles(&mut groups),
-            }
-            Started { turn, title, groups }
-        })
-        .filter(|part| !part.groups.is_empty())
-        .collect()
-    }
-
-    pub fn chains(&self) -> (Vec<Link>, Vec<usize>) {
-        let blocked = self.pick(|card| card.column == Column::Blocked);
-        let waits_on = |card: usize, other: usize| {
-            self.cards[card].blockers.iter().any(|blocker| blocker.key == self.cards[other].key)
-        };
-        let root = |card: usize| !blocked.iter().any(|other| waits_on(card, *other));
-        let mut links = Vec::new();
-        let mut alone = Vec::new();
-        for start in blocked.iter().copied().filter(|card| root(*card)) {
-            let mut chain = vec![start];
-            while let Some(next) =
-                blocked.iter().copied().find(|card| !chain.contains(card) && waits_on(*card, chain[chain.len() - 1]))
-            {
-                chain.push(next);
-            }
-            if chain.len() == 1 && self.cards[start].blockers.is_empty() {
-                alone.push(start);
-                continue;
-            }
-            let last = chain.len() - 1;
-            links.extend(chain.into_iter().enumerate().map(|(place, card)| Link {
-                card,
-                above: place > 0,
-                below: place < last,
-            }));
-        }
-        (links, alone)
-    }
-
-    pub fn is_open(&self, spot: &Spot) -> bool {
-        !self.words.is_empty() || self.open.contains(spot)
-    }
-
-    pub fn rows(&self) -> Vec<Vec<Spot>> {
-        let cards = |list: Vec<usize>| list.into_iter().map(Spot::Card).collect::<Vec<_>>();
-        let (links, alone) = self.chains();
-        let blocked = links.into_iter().map(|link| link.card).chain(alone).collect();
-        let mut started = Vec::new();
-        for part in self.started() {
-            for group in part.groups {
-                let spot = Spot::Group(part.turn, group.name);
-                let open = self.is_open(&spot);
-                if self.layout == Layout::Board || self.words.is_empty() {
-                    started.push(spot);
-                }
-                if open {
-                    started.extend(cards(group.cards));
-                }
-            }
-        }
-        let columns = [
-            cards(self.pick(|card| card.column == Column::Todo)),
-            cards(blocked),
-            started,
-            cards(self.pick(|card| card.column == Column::Done)),
-        ];
-        if self.layout == Layout::Board {
-            return columns.into();
-        }
-        let mut list = Vec::new();
-        for (column, spots) in COLUMNS.into_iter().zip(columns) {
-            if spots.is_empty() {
-                continue;
-            }
-            let section = Spot::Section(column);
-            let open = self.is_open(&section);
-            if column != Column::Todo {
-                list.push(section);
-            }
-            if open {
-                list.extend(spots);
-            }
-        }
-        vec![list]
-    }
-
-    fn place(&self) -> Option<(usize, usize, Vec<Vec<Spot>>)> {
+    fn place(&self) -> Option<(usize, usize, Vec<Vec<usize>>)> {
         let rows = self.rows();
-        let at = self.at.as_ref()?;
-        let found = rows
+        let at = self.at?;
+        let (lane, row) = rows
             .iter()
             .enumerate()
-            .find_map(|(column, spots)| spots.iter().position(|spot| spot == at).map(|row| (column, row)))?;
-        Some((found.0, found.1, rows))
+            .find_map(|(lane, cards)| cards.iter().position(|card| *card == at).map(|row| (lane, row)))?;
+        Some((lane, row, rows))
+    }
+
+    fn settle(&mut self) {
+        if self.place().is_none() {
+            self.at = self.first();
+        }
+        self.reveal();
     }
 
     fn step(&mut self, by: isize) {
         self.at = match self.place() {
-            Some((column, row, rows)) => {
-                let last = rows[column].len() as isize - 1;
-                Some(rows[column][(row as isize + by).clamp(0, last) as usize].clone())
+            Some((lane, row, rows)) => {
+                let last = rows[lane].len() as isize - 1;
+                Some(rows[lane][(row as isize + by).clamp(0, last) as usize])
             }
             None => self.first(),
         };
@@ -260,115 +155,87 @@ impl Board {
     }
 
     fn cross(&mut self, by: isize) {
-        let Some((column, row, rows)) = self.place() else {
+        let Some((lane, row, rows)) = self.place() else {
             self.at = self.first();
             return;
         };
-        let mut next = column as isize + by;
-        while let Some(spots) = usize::try_from(next).ok().and_then(|next| rows.get(next)) {
-            if !spots.is_empty() {
-                self.at = Some(spots[row.min(spots.len() - 1)].clone());
+        let mut next = lane as isize + by;
+        while let Some(cards) = usize::try_from(next).ok().and_then(|next| rows.get(next)) {
+            if !cards.is_empty() {
+                self.at = Some(cards[row.min(cards.len() - 1)]);
                 return self.reveal();
             }
             next += by;
         }
     }
 
-    pub fn reveal(&mut self) {
-        let Some((column, row, rows)) = self.place() else { return };
-        let (column, item) = match self.layout {
-            Layout::Finder => (Column::Todo, row),
-            Layout::Board => (COLUMNS[column], row + self.headings_before(column, &rows[column][row])),
-        };
-        self.scrolls[&column].scroll_to_item(item);
-    }
-
-    fn headings_before(&self, column: usize, spot: &Spot) -> usize {
-        match COLUMNS[column] {
-            Column::Blocked => {
-                let (links, alone) = self.chains();
-                usize::from(!links.is_empty())
-                    + usize::from(matches!(spot, Spot::Card(index) if alone.contains(index)))
-            }
-            Column::Started => {
-                let turn = match spot {
-                    Spot::Card(index) => self.cards[*index].turn,
-                    Spot::Group(turn, _) => *turn,
-                    Spot::Section(_) => return 0,
-                };
-                self.started().iter().position(|part| part.turn == turn).map_or(0, |place| place + 1)
-            }
-            _ => 0,
+    fn reveal(&self) {
+        if let Some((lane, row, _)) = self.place() {
+            self.scrolls[lane].scroll_to_item(row);
         }
     }
 
-    pub fn toggle(&mut self, spot: &Spot) {
-        if !self.open.remove(spot) {
-            self.open.insert(spot.clone());
-        }
-    }
-
-    pub fn act(&mut self, spot: &Spot, cx: &mut Context<Self>) {
-        self.at = Some(spot.clone());
-        let Spot::Card(index) = spot else { return self.toggle(spot) };
-        let name = self.cards[*index].name().to_string();
-        match self.cards[*index].column {
-            Column::Todo | Column::Blocked => {
-                let card = &mut self.cards[*index];
-                card.column = Column::Started;
-                card.turn = Turn::Running;
-                card.group = "An agent".into();
-                self.open.insert(Spot::Group(Turn::Running, "An agent".into()));
+    pub fn act(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.at = Some(index);
+        let card = &mut self.cards[index];
+        let name = card.name().to_string();
+        match card.status {
+            Status::Todo => {
+                card.status = Status::Progress;
+                card.when = "Started just now".into();
+                self.tab = Tab::Board;
                 self.message = Some(format!("Prototype: your start command would run for {name}"));
+                self.reveal();
             }
-            Column::Started => self.message = Some(format!("Prototype: your open command would run for {name}")),
-            Column::Done => cx.open_url(&self.cards[*index].url),
+            Status::Progress | Status::Review => {
+                self.message = Some(format!("Prototype: your open command would run for {name}"));
+            }
+            Status::Done => cx.open_url(&card.url),
         }
     }
 
     pub fn action(&self, index: usize) -> &'static str {
-        match self.cards[index].column {
-            Column::Todo => "Start",
-            Column::Blocked => "Start anyway",
-            Column::Started => "Open",
-            Column::Done => "Open in Jira",
+        match self.cards[index].status {
+            Status::Todo => "Start",
+            Status::Progress | Status::Review => "Open",
+            Status::Done => "Open in Jira",
         }
     }
 
-    pub fn show(&mut self, layout: Layout) {
-        self.layout = layout;
+    pub fn show(&mut self, tab: Tab) {
+        self.tab = tab;
         self.message = None;
-        self.words.clear();
-        self.mode = if layout == Layout::Finder { Mode::Find } else { Mode::Browse };
-        if self.place().is_none() {
-            self.at = self.first();
-        }
-        self.reveal();
+        self.mode = Mode::Browse;
+        self.settle();
     }
 
-    fn write_note(&mut self, text: String) {
+    pub fn begin_note(&mut self) {
+        self.show(Tab::Board);
+        self.mode = Mode::Note;
+        self.scrolls[0].scroll_to_item(0);
+    }
+
+    fn write_note(&mut self) {
+        let text = std::mem::take(&mut self.note);
+        self.mode = Mode::Browse;
         if !text.trim().is_empty() {
+            self.words.clear();
             self.cards.insert(0, Card::note(text.trim().to_string()));
-            self.at = Some(Spot::Card(0));
+            self.at = Some(0);
+            self.reveal();
         }
     }
 
     fn type_key(&mut self, event: &KeyDownEvent) {
         let noting = self.mode == Mode::Note;
         let text = if noting { &mut self.note } else { &mut self.words };
-        match event.keystroke.key.as_str() {
-            "backspace" => {
-                text.pop();
-            }
-            _ => {
-                if let Some(typed) = &event.keystroke.key_char {
-                    text.push_str(typed);
-                }
-            }
+        if event.keystroke.key == "backspace" {
+            text.pop();
+        } else if let Some(typed) = &event.keystroke.key_char {
+            text.push_str(typed);
         }
         if !noting {
-            self.at = self.first();
-            self.reveal();
+            self.settle();
         }
     }
 
@@ -379,54 +246,42 @@ impl Board {
         if keys.modifiers.platform {
             match keys.key.as_str() {
                 "q" | "w" => cx.quit(),
-                "1" => self.show(Layout::Board),
-                "2" => self.show(Layout::Finder),
-                "o" => self.open_url(cx),
-                "enter" if self.mode == Mode::Find => {
-                    let text = std::mem::take(&mut self.words);
-                    self.write_note(text);
-                }
+                "1" => self.show(Tab::Board),
+                "2" => self.show(Tab::Blocked),
+                "f" => self.mode = Mode::Find,
                 _ => {}
             }
             return;
         }
         match (self.mode, keys.key.as_str()) {
-            (_, "down") => self.step(1),
-            (_, "up") => self.step(-1),
-            (Mode::Note, "enter") => {
-                self.mode = Mode::Browse;
-                let text = std::mem::take(&mut self.note);
-                self.write_note(text);
-            }
+            (Mode::Note, "enter") => self.write_note(),
             (_, "enter") => {
-                if let Some(spot) = self.at.clone() {
-                    self.act(&spot, cx);
+                if let Some(index) = self.at {
+                    self.act(index, cx);
                 }
             }
             (_, "escape") => {
                 self.words.clear();
                 self.note.clear();
-                if self.layout == Layout::Board {
-                    self.mode = Mode::Browse;
-                }
-                if self.place().is_none() {
-                    self.at = self.first();
-                }
+                self.mode = Mode::Browse;
+                self.settle();
             }
+            (_, "down") => self.step(1),
+            (_, "up") => self.step(-1),
             (Mode::Browse, "j") => self.step(1),
             (Mode::Browse, "k") => self.step(-1),
             (Mode::Browse, "left" | "h") => self.cross(-1),
             (Mode::Browse, "right" | "l") => self.cross(1),
             (Mode::Browse, "o") => self.open_url(cx),
-            (Mode::Browse, "n") => self.mode = Mode::Note,
+            (Mode::Browse, "n") => self.begin_note(),
             (Mode::Browse, "/") => self.mode = Mode::Find,
             (Mode::Browse, _) => {}
             _ => self.type_key(event),
         }
     }
 
-    pub fn open_url(&self, cx: &mut Context<Self>) {
-        if let Some(Spot::Card(index)) = self.at
+    fn open_url(&self, cx: &mut Context<Self>) {
+        if let Some(index) = self.at
             && !self.cards[index].url.is_empty()
         {
             cx.open_url(&self.cards[index].url);

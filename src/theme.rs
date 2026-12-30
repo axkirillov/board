@@ -2,75 +2,116 @@ use std::borrow::Cow;
 
 use gpui::{AssetSource, Hsla, SharedString, rgb};
 
-pub fn ground() -> Hsla {
-    rgb(0x181926).into()
+pub const FONT: &str = "Inter";
+
+pub fn fonts() -> Vec<Cow<'static, [u8]>> {
+    vec![
+        Cow::Borrowed(include_bytes!("../assets/Inter-Regular.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/Inter-Medium.ttf").as_slice()),
+    ]
 }
-pub fn raised() -> Hsla {
-    rgb(0x24273a).into()
+
+pub fn frame() -> Hsla {
+    rgb(0x090909).into()
 }
-pub fn hover() -> Hsla {
-    rgb(0x1e2030).into()
+pub fn panel() -> Hsla {
+    rgb(0x121212).into()
 }
-pub fn edge() -> Hsla {
-    rgb(0x494d64).into()
+pub fn lane() -> Hsla {
+    rgb(0x0f0f0f).into()
 }
-pub fn chip() -> Hsla {
-    rgb(0x363a4f).into()
+pub fn card() -> Hsla {
+    rgb(0x1a1a1a).into()
+}
+pub fn card_active() -> Hsla {
+    rgb(0x222224).into()
+}
+pub fn line() -> Hsla {
+    rgb(0x212121).into()
+}
+pub fn chip_line() -> Hsla {
+    rgb(0x2f2f2f).into()
+}
+pub fn focus_line() -> Hsla {
+    rgb(0x4a4a50).into()
+}
+pub fn pill() -> Hsla {
+    rgb(0x29292b).into()
 }
 pub fn loud() -> Hsla {
-    rgb(0xcad3f5).into()
+    rgb(0xf5f5f5).into()
 }
 pub fn quiet() -> Hsla {
-    rgb(0xa5adcb).into()
-}
-pub fn faint() -> Hsla {
-    rgb(0x8087a2).into()
-}
-pub fn reference() -> Hsla {
-    rgb(0x8aadf4).into()
+    rgb(0x9d9d9f).into()
 }
 pub fn accent() -> Hsla {
-    rgb(0x91d7e3).into()
-}
-pub fn green() -> Hsla {
-    rgb(0xa6da95).into()
+    rgb(0x5e6ad2).into()
 }
 pub fn yellow() -> Hsla {
-    rgb(0xeed49f).into()
+    rgb(0xf0bf00).into()
 }
-pub fn peach() -> Hsla {
-    rgb(0xf5a97f).into()
+pub fn green() -> Hsla {
+    rgb(0x4cb782).into()
 }
-pub fn lavender() -> Hsla {
-    rgb(0xb7bdf8).into()
+pub fn red() -> Hsla {
+    rgb(0xeb5757).into()
+}
+pub fn orange() -> Hsla {
+    rgb(0xfc7840).into()
+}
+pub fn blue() -> Hsla {
+    rgb(0x4ea7fc).into()
+}
+pub fn purple() -> Hsla {
+    rgb(0xbb87fc).into()
 }
 
 pub struct Icons;
 
 const ICONS: &[(&str, &str)] = &[
     (
+        "todo",
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6" fill="none" stroke="black" stroke-width="1.7"/></svg>"#,
+    ),
+    (
         "progress",
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.2" fill="none" stroke="black" stroke-width="1.6"/><path d="M7 4a3 3 0 0 1 0 6z" fill="black"/></svg>"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6" fill="none" stroke="black" stroke-width="1.7"/><path d="M7 3.5a3.5 3.5 0 0 1 0 7z" fill="black"/></svg>"#,
     ),
     (
         "review",
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.2" fill="none" stroke="black" stroke-width="1.6"/><path d="M7 7V4a3 3 0 1 1-3 3z" fill="black"/></svg>"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6" fill="none" stroke="black" stroke-width="1.7"/><path d="M7 7V3.5a3.5 3.5 0 1 1-3.5 3.5z" fill="black"/></svg>"#,
+    ),
+    (
+        "done",
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><mask id="check"><rect width="14" height="14" fill="white"/><path d="M4.1 7.2 6.1 9.2 10 5.1" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></mask><circle cx="7" cy="7" r="6.8" fill="black" mask="url(#check)"/></svg>"#,
+    ),
+    (
+        "blocked",
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6" fill="none" stroke="black" stroke-width="1.7"/><path d="M4.4 7h5.2" stroke="black" stroke-width="1.8" stroke-linecap="round"/></svg>"#,
+    ),
+    (
+        "flag",
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M3.2 1.6v11" stroke="black" stroke-width="1.6" stroke-linecap="round"/><path d="M4 2.2h7.6L9.8 5.2l1.8 3H4z" fill="black"/></svg>"#,
+    ),
+    (
+        "low",
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><rect x="1.5" y="8" width="3" height="4.5" rx="1" fill="black"/><g opacity="0.35"><rect x="5.5" y="5" width="3" height="7.5" rx="1" fill="black"/><rect x="9.5" y="2" width="3" height="10.5" rx="1" fill="black"/></g></svg>"#,
+    ),
+    (
+        "medium",
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><rect x="1.5" y="8" width="3" height="4.5" rx="1" fill="black"/><rect x="5.5" y="5" width="3" height="7.5" rx="1" fill="black"/><rect x="9.5" y="2" width="3" height="10.5" rx="1" fill="black" opacity="0.35"/></svg>"#,
+    ),
+    (
+        "high",
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><rect x="1.5" y="8" width="3" height="4.5" rx="1" fill="black"/><rect x="5.5" y="5" width="3" height="7.5" rx="1" fill="black"/><rect x="9.5" y="2" width="3" height="10.5" rx="1" fill="black"/></svg>"#,
     ),
     (
         "find",
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6" fill="none" stroke="black" stroke-width="1.6"/><path d="M10.6 10.6 14 14" stroke="black" stroke-width="1.6" stroke-linecap="round"/></svg>"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><circle cx="6.2" cy="6.2" r="4.4" fill="none" stroke="black" stroke-width="1.4"/><path d="M9.6 9.6 12.6 12.6" stroke="black" stroke-width="1.4" stroke-linecap="round"/></svg>"#,
     ),
     (
         "add",
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="black" stroke-width="1.6" stroke-linecap="round"/></svg>"#,
-    ),
-    (
-        "folded",
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
-    ),
-    (
-        "unfolded",
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3.5 6 8 10.5 12.5 6" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M7 2.5v9M2.5 7h9" stroke="black" stroke-width="1.4" stroke-linecap="round"/></svg>"#,
     ),
 ];
 

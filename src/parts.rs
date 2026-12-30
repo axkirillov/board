@@ -1,145 +1,129 @@
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, ElementId, FontWeight, HighlightStyle, Hsla, SharedString, Stateful,
-    StyledText, Window, div, linear_color_stop, linear_gradient, prelude::*, px, svg,
+    AnyElement, Context, Div, ElementId, FontWeight, Hsla, SharedString, Stateful, Window, div, prelude::*, px, svg,
 };
 
 use crate::{
-    card::{Card, Turn},
-    state::{Board, Layout, Mode, Spot},
+    state::{Board, Lane},
     theme,
 };
 
-type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut gpui::App)>;
-
-pub fn icon(name: &str, size: f32, color: Hsla) -> impl IntoElement + use<> {
-    svg().path(theme::icon_path(name)).size(px(size)).flex_none().text_color(color)
+pub fn icon(name: &str, size: f32, color: Hsla) -> AnyElement {
+    svg().path(theme::icon_path(name)).size(px(size)).flex_none().text_color(color).into_any_element()
 }
 
-pub fn claim(turn: Turn) -> Hsla {
-    match turn {
-        Turn::Running => theme::green(),
-        Turn::You => theme::peach(),
-        Turn::Others => theme::lavender(),
-        Turn::Date => theme::yellow(),
-        Turn::None => theme::quiet(),
+pub fn lane_icon(lane: Lane) -> AnyElement {
+    match lane {
+        Lane::Todo => icon("todo", 14., theme::loud()),
+        Lane::Progress => icon("progress", 14., theme::yellow()),
+        Lane::Review => icon("review", 14., theme::green()),
+        Lane::Done => icon("done", 14., theme::accent()),
+        Lane::Waiting => icon("blocked", 14., theme::red()),
+        Lane::Flagged => icon("flag", 14., theme::orange()),
     }
 }
 
-pub fn with_key(card: &Card) -> StyledText {
-    let mut text = card.title.clone();
-    let mut marks = Vec::new();
-    if !card.key.is_empty() {
-        let from = text.len();
-        text.push_str(&format!("  {}", card.key.replace('-', "\u{2011}")));
-        marks.push((
-            from..text.len(),
-            HighlightStyle { color: Some(theme::faint()), font_weight: Some(FontWeight::NORMAL), ..Default::default() },
-        ));
-    }
-    if card.priority == "High" {
-        let from = text.len();
-        text.push_str("  High");
-        marks.push((from..text.len(), HighlightStyle { color: Some(theme::peach()), ..Default::default() }));
-    }
-    StyledText::new(text).with_highlights(marks)
+pub fn dot(kind: &str) -> AnyElement {
+    let color = match kind {
+        "Bug" => theme::red(),
+        "Story" | "Epic" => theme::purple(),
+        "Note" => theme::yellow(),
+        _ => theme::blue(),
+    };
+    div().size(px(9.)).flex_none().rounded_full().bg(color).into_any_element()
 }
 
-pub fn key_chip(name: &'static str, ground: Hsla, ink: Hsla) -> Div {
+fn outline() -> Div {
+    div().flex().flex_none().items_center().h(px(24.)).rounded_full().border(px(0.5)).border_color(theme::chip_line())
+}
+
+pub fn chip(mark: AnyElement, name: impl Into<SharedString>) -> Div {
+    outline().gap(px(7.)).pl(px(9.)).pr(px(10.)).text_size(px(12.)).child(mark).child(name.into())
+}
+
+pub fn priority(name: &str) -> Option<Div> {
+    let (mark, color) = match name {
+        "Highest" => ("high", theme::orange()),
+        "High" => ("high", theme::quiet()),
+        "Medium" => ("medium", theme::quiet()),
+        "Low" | "Lowest" => ("low", theme::quiet()),
+        _ => return None,
+    };
+    Some(outline().w(px(24.)).justify_center().child(icon(mark, 12., color)))
+}
+
+pub fn pill(id: &'static str, name: &'static str, count: Option<usize>, active: bool) -> Stateful<Div> {
     div()
-        .h(px(18.))
-        .min_w(px(18.))
-        .px(px(5.))
+        .id(id)
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(7.))
+        .h(px(28.))
+        .px(px(12.))
+        .rounded_full()
+        .border(px(0.5))
+        .border_color(theme::chip_line())
+        .font_weight(FontWeight::MEDIUM)
+        .cursor_pointer()
+        .map(|view| {
+            if active {
+                view.bg(theme::pill()).text_color(theme::loud())
+            } else {
+                view.hover(|style| style.bg(theme::card()))
+            }
+        })
+        .child(name)
+        .children(count.map(|count| div().text_color(theme::quiet()).child(count.to_string())))
+}
+
+pub fn round(id: &'static str) -> Stateful<Div> {
+    div()
+        .id(id)
         .flex()
         .flex_none()
         .items_center()
         .justify_center()
-        .rounded(px(5.))
-        .bg(ground)
-        .text_color(ink)
-        .text_size(px(11.))
-        .font_weight(FontWeight::MEDIUM)
-        .child(name)
+        .size(px(28.))
+        .rounded_full()
+        .border(px(0.5))
+        .border_color(theme::chip_line())
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::card()))
 }
 
-pub fn filled(id: impl Into<ElementId>, name: &'static str) -> Stateful<Div> {
+pub fn button(id: impl Into<ElementId>, name: &'static str) -> Stateful<Div> {
     div()
         .id(id)
-        .h(px(32.))
-        .pl(px(14.))
-        .pr(px(8.))
         .flex()
         .flex_none()
         .items_center()
-        .gap(px(10.))
-        .rounded(px(9.))
+        .gap(px(6.))
+        .h(px(24.))
+        .px(px(9.))
+        .rounded(px(6.))
         .bg(theme::accent())
-        .text_color(theme::ground())
-        .text_size(px(14.))
-        .font_weight(FontWeight::SEMIBOLD)
+        .text_size(px(12.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(gpui::white())
         .cursor_pointer()
-        .hover(|style| style.bg(theme::accent().opacity(0.88)))
+        .hover(|style| style.bg(theme::accent().opacity(0.85)))
         .child(name)
-        .child(key_chip("↵", theme::ground().opacity(0.16), theme::ground()))
+        .child(div().text_color(gpui::white().opacity(0.65)).child("↵"))
 }
 
-pub fn quiet_button(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Stateful<Div> {
-    div()
-        .id(id)
-        .text_size(px(13.))
-        .text_color(theme::reference())
-        .cursor_pointer()
-        .hover(|style| style.text_color(theme::loud()))
-        .child(name.into())
-}
-
-pub fn typed(text: &str, hint: &'static str, active: bool, caret: f32) -> impl IntoElement + use<> {
+pub fn typed(text: &str, hint: &'static str, active: bool) -> impl IntoElement + use<> {
     div()
         .flex()
+        .flex_1()
         .items_center()
         .min_w_0()
+        .line_height(px(18.))
         .when(!text.is_empty(), |view| view.child(div().text_color(theme::loud()).child(text.to_string())))
-        .when(active, |view| view.child(div().flex_none().w(px(1.5)).h(px(caret)).mx(px(1.)).bg(theme::accent())))
-        .when(text.is_empty(), |view| view.child(div().text_color(theme::faint()).child(hint)))
-}
-
-pub fn fade(ground: Hsla) -> Div {
-    div().absolute().left_0().right_0().bottom_0().h(px(48.)).bg(linear_gradient(
-        180.,
-        linear_color_stop(ground.opacity(0.), 0.),
-        linear_color_stop(ground, 1.),
-    ))
+        .when(active, |view| view.child(div().flex_none().w(px(1.)).h(px(16.)).mx(px(1.)).bg(theme::loud())))
+        .when(text.is_empty(), |view| view.child(hint))
 }
 
 impl Board {
-    pub fn on_spot(
-        &self,
-        spot: Spot,
-        cx: &mut Context<Self>,
-    ) -> OnClick {
-        Box::new(cx.listener(move |board, event: &ClickEvent, _, cx| {
-            board.message = None;
-            board.at = Some(spot.clone());
-            if !matches!(spot, Spot::Card(_)) {
-                board.toggle(&spot);
-            } else if event.click_count() > 1 {
-                board.act(&spot, cx);
-            }
-            cx.notify();
-        }))
-    }
-
-    pub fn act_on(
-        &self,
-        index: usize,
-        cx: &mut Context<Self>,
-    ) -> OnClick {
-        Box::new(cx.listener(move |board, _, _, cx| {
-            cx.stop_propagation();
-            board.act(&Spot::Card(index), cx);
-            cx.notify();
-        }))
-    }
-
     fn toast(&self) -> Option<AnyElement> {
         self.message.clone().map(|message| {
             div()
@@ -151,12 +135,13 @@ impl Board {
                 .justify_center()
                 .child(
                     div()
-                        .px(px(16.))
-                        .py(px(10.))
-                        .rounded(px(10.))
-                        .bg(theme::chip())
+                        .px(px(14.))
+                        .py(px(9.))
+                        .rounded(px(8.))
+                        .bg(theme::pill())
+                        .border(px(0.5))
+                        .border_color(theme::focus_line())
                         .shadow_lg()
-                        .text_size(px(13.))
                         .text_color(theme::loud())
                         .child(message),
                 )
@@ -167,26 +152,32 @@ impl Board {
 
 impl Render for Board {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let content = match self.layout {
-            Layout::Board => self.columns(cx),
-            Layout::Finder => self.finder(cx),
-        };
         div()
             .key_context("Board")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
             .relative()
             .size_full()
-            .bg(theme::ground())
-            .font_family(".SystemUIFont")
+            .p(px(8.))
+            .bg(theme::frame())
+            .font_family(theme::FONT)
+            .text_size(px(13.))
+            .line_height(px(18.))
             .text_color(theme::quiet())
-            .child(content)
+            .child(
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .overflow_hidden()
+                    .rounded(px(10.))
+                    .border(px(0.5))
+                    .border_color(theme::line())
+                    .bg(theme::panel())
+                    .child(self.heading(cx))
+                    .child(self.tabs(cx))
+                    .child(self.lanes(cx)),
+            )
             .children(self.toast())
-    }
-}
-
-impl Board {
-    pub fn finding(&self) -> bool {
-        self.mode == Mode::Find
     }
 }

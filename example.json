@@ -2,207 +2,166 @@
   {
     "key": "SHOP-21",
     "title": "Search results take two seconds to appear",
-    "lead": "The search page waits for every filter before it shows the first result.",
-    "column": "todo",
-    "review": false,
+    "status": "todo",
     "kind": "Bug",
-    "priority": "Medium",
-    "at": "",
-    "blockers": [],
-    "url": "https://example.com/browse/SHOP-21",
-    "turn": "none",
-    "group": ""
+    "priority": "High",
+    "when": "Updated 2h ago",
+    "url": "https://example.com/browse/SHOP-21"
   },
   {
     "key": "SHOP-20",
     "title": "Remember the chosen delivery address",
-    "lead": "Customers enter the same address again for every order.",
-    "column": "todo",
-    "review": false,
-    "kind": "Task",
+    "status": "todo",
+    "kind": "Story",
     "priority": "Medium",
-    "at": "",
-    "blockers": [],
-    "url": "https://example.com/browse/SHOP-20",
-    "turn": "none",
-    "group": ""
+    "when": "Updated 5h ago",
+    "url": "https://example.com/browse/SHOP-20"
   },
   {
     "key": "SHOP-18",
-    "title": "Show the delivery date in the basket",
-    "lead": "",
-    "column": "todo",
-    "review": false,
+    "title": "Show the delivery date in the basket and on every page of the checkout",
+    "status": "todo",
     "kind": "Task",
     "priority": "Medium",
-    "at": "",
-    "blockers": [],
-    "url": "https://example.com/browse/SHOP-18",
-    "turn": "none",
-    "group": ""
+    "when": "Updated 1d ago",
+    "url": "https://example.com/browse/SHOP-18"
+  },
+  {
+    "key": "SHOP-17",
+    "title": "Shorten the sign-up form",
+    "status": "todo",
+    "kind": "Task",
+    "priority": "Low",
+    "when": "Updated 3d ago",
+    "url": "https://example.com/browse/SHOP-17"
   },
   {
     "key": "SHOP-14",
     "title": "Move the basket to the new price service",
-    "lead": "",
-    "column": "blocked",
-    "review": false,
+    "status": "todo",
     "kind": "Task",
     "priority": "Medium",
-    "at": "",
-    "blockers": [
-      {
-        "key": "SHOP-9",
-        "title": "Release the new price service"
-      }
-    ],
+    "when": "Updated 1d ago",
     "url": "https://example.com/browse/SHOP-14",
-    "turn": "none",
-    "group": ""
+    "blockers": [
+      "SHOP-9"
+    ]
   },
   {
     "key": "SHOP-15",
     "title": "Remove the old price service",
-    "lead": "",
-    "column": "blocked",
-    "review": false,
+    "status": "todo",
     "kind": "Task",
     "priority": "Medium",
-    "at": "",
-    "blockers": [
-      {
-        "key": "SHOP-14",
-        "title": "Move the basket to the new price service"
-      }
-    ],
+    "when": "Updated 1d ago",
     "url": "https://example.com/browse/SHOP-15",
-    "turn": "none",
-    "group": ""
+    "blockers": [
+      "SHOP-14",
+      "SHOP-8"
+    ]
+  },
+  {
+    "key": "SHOP-16",
+    "title": "Show old and new prices side by side",
+    "status": "todo",
+    "kind": "Story",
+    "priority": "Medium",
+    "when": "Updated 6d ago",
+    "url": "https://example.com/browse/SHOP-16",
+    "blockers": [
+      "SHOP-9"
+    ]
   },
   {
     "key": "SHOP-12",
     "title": "Translate the size guide",
-    "lead": "",
-    "column": "blocked",
-    "review": false,
+    "status": "todo",
     "kind": "Task",
     "priority": "Medium",
-    "at": "",
-    "blockers": [],
+    "when": "Updated 8d ago",
     "url": "https://example.com/browse/SHOP-12",
-    "turn": "none",
-    "group": ""
+    "flagged": true
   },
   {
-    "key": "SHOP-9",
-    "title": "Release the new price service",
-    "lead": "",
-    "column": "started",
-    "review": true,
-    "kind": "Task",
-    "priority": "Medium",
-    "at": "",
-    "blockers": [],
-    "url": "https://example.com/browse/SHOP-9",
-    "turn": "you",
-    "group": "prices"
+    "key": "SHOP-10",
+    "title": "Refunds fail when the card has expired",
+    "status": "todo",
+    "kind": "Bug",
+    "priority": "High",
+    "when": "Updated 4d ago",
+    "url": "https://example.com/browse/SHOP-10",
+    "flagged": true
   },
   {
     "key": "SHOP-8",
     "title": "Round prices the same way everywhere",
-    "lead": "",
-    "column": "started",
-    "review": false,
+    "status": "progress",
     "kind": "Task",
     "priority": "Medium",
-    "at": "",
-    "blockers": [],
-    "url": "https://example.com/browse/SHOP-8",
-    "turn": "you",
-    "group": "prices"
-  },
-  {
-    "key": "SHOP-11",
-    "title": "Load product pictures only when they are visible",
-    "lead": "",
-    "column": "started",
-    "review": true,
-    "kind": "Task",
-    "priority": "Medium",
-    "at": "",
-    "blockers": [],
-    "url": "https://example.com/browse/SHOP-11",
-    "turn": "you",
-    "group": "website"
-  },
-  {
-    "key": "SHOP-7",
-    "title": "Agree on the wording of the refund email",
-    "lead": "",
-    "column": "started",
-    "review": false,
-    "kind": "Task",
-    "priority": "Medium",
-    "at": "",
-    "blockers": [],
-    "url": "https://example.com/browse/SHOP-7",
-    "turn": "others",
-    "group": "Alex"
-  },
-  {
-    "key": "SHOP-6",
-    "title": "Turn off the summer banner",
-    "lead": "",
-    "column": "started",
-    "review": false,
-    "kind": "Task",
-    "priority": "Medium",
-    "at": "",
-    "blockers": [],
-    "url": "https://example.com/browse/SHOP-6",
-    "turn": "date",
-    "group": "1 September"
+    "when": "Updated 23m ago",
+    "url": "https://example.com/browse/SHOP-8"
   },
   {
     "key": "SHOP-5",
     "title": "Let customers cancel an order themselves",
-    "lead": "",
-    "column": "started",
-    "review": false,
+    "status": "progress",
+    "kind": "Story",
+    "priority": "Medium",
+    "when": "Updated 4h ago",
+    "url": "https://example.com/browse/SHOP-5"
+  },
+  {
+    "key": "SHOP-7",
+    "title": "The refund email shows the wrong amount when a voucher was used",
+    "status": "progress",
+    "kind": "Bug",
+    "priority": "Highest",
+    "when": "Updated 1d ago",
+    "url": "https://example.com/browse/SHOP-7"
+  },
+  {
+    "key": "SHOP-9",
+    "title": "Release the new price service",
+    "status": "review",
+    "kind": "Task",
+    "priority": "High",
+    "when": "Updated 1h ago",
+    "url": "https://example.com/browse/SHOP-9"
+  },
+  {
+    "key": "SHOP-11",
+    "title": "Load product pictures only when they are visible",
+    "status": "review",
     "kind": "Task",
     "priority": "Medium",
-    "at": "",
-    "blockers": [],
-    "url": "https://example.com/browse/SHOP-5",
-    "turn": "none",
-    "group": "orders"
+    "when": "Updated 6h ago",
+    "url": "https://example.com/browse/SHOP-11"
+  },
+  {
+    "key": "SHOP-6",
+    "title": "Turn off the summer banner",
+    "status": "review",
+    "kind": "Task",
+    "priority": "Low",
+    "when": "Updated 2d ago",
+    "url": "https://example.com/browse/SHOP-6"
   },
   {
     "key": "SHOP-4",
     "title": "Fix the broken link in the footer",
-    "lead": "",
-    "column": "done",
-    "review": false,
+    "status": "done",
     "kind": "Bug",
     "priority": "Medium",
-    "at": "11:40",
-    "blockers": [],
-    "url": "https://example.com/browse/SHOP-4",
-    "turn": "none",
-    "group": ""
+    "when": "Finished at 11:40",
+    "url": "https://example.com/browse/SHOP-4"
   },
   {
     "key": "SHOP-3",
     "title": "Add a print view for invoices",
-    "lead": "",
-    "column": "done",
-    "review": false,
+    "status": "done",
     "kind": "Task",
     "priority": "Medium",
-    "at": "09:15",
-    "blockers": [],
-    "url": "https://example.com/browse/SHOP-3",
-    "turn": "none",
-    "group": ""
+    "when": "Finished at 09:15",
+    "url": "https://example.com/browse/SHOP-3"
   }
 ]
