@@ -1,18 +1,32 @@
-use gpui::{Context, FocusHandle, KeyDownEvent, ScrollHandle, Window};
+use std::{collections::HashSet, sync::Arc, time::Duration};
 
-use crate::card::{Card, Status};
+use chrono::Local;
+use clap::ValueEnum;
+use gpui::{Context, FocusHandle, KeyDownEvent, ScrollHandle, Window, prelude::*};
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+use crate::{
+    book::Book,
+    card::{Card, Since, Status},
+    link::{Call, Reply, Request, View},
+};
+
+const TICK: Duration = Duration::from_secs(15);
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "lowercase")]
 pub enum Tab {
+    #[default]
     Board,
     Blocked,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Mode {
     Browse,
     Find,
     Note,
+    Rewrite(String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -34,6 +48,15 @@ impl Lane {
             Lane::Done => "Done",
             Lane::Waiting => "Waiting for a ticket",
             Lane::Flagged => "Flagged",
+        }
+    }
+
+    pub fn status(self) -> Status {
+        match self {
+            Lane::Todo | Lane::Waiting | Lane::Flagged => Status::Todo,
+            Lane::Progress => Status::Progress,
+            Lane::Review => Status::Review,
+            Lane::Done => Status::Done,
         }
     }
 
@@ -59,6 +82,11 @@ impl Tab {
 }
 
 pub struct Board {
+    pub book: Arc<Book>,
+    pub since: Since,
+    pub busy: HashSet<String>,
+    pub refreshing: bool,
+    pub trouble: Option<String>,
     pub cards: Vec<Card>,
     pub tab: Tab,
     pub at: Option<usize>,
@@ -71,11 +99,16 @@ pub struct Board {
 }
 
 impl Board {
-    pub fn new(cards: Vec<Card>, tab: Tab, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(book: Arc<Book>, tab: Tab, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let mut board = Self {
-            cards,
+            book,
+            since: Since::Today,
+            busy: HashSet::new(),
+            refreshing: false,
+            trouble: None,
+            cards: Vec::new(),
             tab,
             at: None,
             mode: Mode::Browse,
@@ -85,8 +118,99 @@ impl Board {
             scrolls: std::array::from_fn(|_| ScrollHandle::new()),
             focus,
         };
-        board.at = board.first();
+        board.reload();
         board
+    }
+
+    pub fn reload(&mut self) {
+        let selected = self.at.map(|index| self.cards[index].key.clone());
+        match self.book.cards() {
+            Ok(cards) => self.cards = cards,
+            Err(error) => self.trouble = Some(format!("{error:#}")),
+        }
+        self.at = selected.and_then(|key| self.cards.iter().position(|card| card.key == key));
+        if self.place().is_none() {
+            self.at = self.first();
+        }
+    }
+
+    pub fn refresh(&mut self, everything: bool, cx: &mut Context<Self>) {
+        if self.refreshing {
+            return;
+        }
+        self.refreshing = true;
+        cx.notify();
+        let book = self.book.clone();
+        let work = cx.background_spawn(async move { book.refresh(everything) });
+        cx.spawn(async move |board, cx| {
+            let result = work.await;
+            board.update(cx, |board, cx| {
+                board.refreshing = false;
+                board.trouble = match result {
+                    Ok(problems) if problems.is_empty() => None,
+                    Ok(problems) => Some(problems.join("; ")),
+                    Err(error) => Some(format!("{error:#}")),
+                };
+                board.reload();
+                cx.notify();
+            })
+        })
+        .detach();
+    }
+
+    pub fn keep_fresh(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |board, cx| {
+            while board.update(cx, |board, cx| board.refresh(false, cx)).is_ok() {
+                cx.background_executor().timer(TICK).await;
+            }
+        })
+        .detach();
+    }
+
+    pub fn answer(&mut self, calls: async_channel::Receiver<Call>, window: &Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |board, cx| {
+            while let Ok(call) = calls.recv().await {
+                let done = board.update_in(cx, |board, window, cx| {
+                    let reply = board.obey(call.request, window, cx);
+                    cx.notify();
+                    call.answer.send(reply).ok();
+                });
+                if done.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn obey(&mut self, request: Request, window: &mut Window, cx: &mut Context<Self>) -> Reply {
+        match request {
+            Request::Show => {
+                cx.activate(true);
+                window.activate_window();
+            }
+            Request::Reload => self.reload(),
+            Request::View => {}
+            Request::Tab(tab) => self.show(tab),
+            Request::Find(words) => {
+                self.words = words;
+                self.settle();
+            }
+            Request::Select(key) => {
+                if !self.select_key(&key) {
+                    return Err(format!("{key} is not on the board"));
+                }
+            }
+        }
+        Ok(self.view())
+    }
+
+    fn view(&self) -> View {
+        View {
+            tab: self.tab,
+            selected: self.at.map(|index| self.cards[index].key.clone()),
+            words: self.words.clone(),
+        }
     }
 
     #[cfg(feature = "capture")]
@@ -94,7 +218,7 @@ impl Board {
         format!(
             "{:?} at={:?} words={:?} shown={:?} message={}",
             self.tab,
-            self.at.map(|index| self.cards[index].name()),
+            self.at.map(|index| &self.cards[index].key),
             self.words,
             self.rows().iter().map(Vec::len).collect::<Vec<_>>(),
             self.message.as_deref().unwrap_or("-"),
@@ -102,8 +226,12 @@ impl Board {
     }
 
     pub fn pick(&self, lane: Lane) -> Vec<usize> {
+        let now = Local::now();
         (0..self.cards.len())
-            .filter(|index| lane.holds(&self.cards[*index]) && self.cards[*index].matches(&self.words))
+            .filter(|index| {
+                let card = &self.cards[*index];
+                lane.holds(card) && card.matches(&self.words) && self.since.holds(card, now)
+            })
             .collect()
     }
 
@@ -119,11 +247,25 @@ impl Board {
         self.rows().into_iter().flatten().next()
     }
 
-    pub fn select_key(&mut self, key: &str) {
-        let Some(index) = self.cards.iter().position(|card| card.key == key) else { return };
+    pub fn select_key(&mut self, key: &str) -> bool {
+        let Some(index) = self.cards.iter().position(|card| card.key.eq_ignore_ascii_case(key)) else {
+            return false;
+        };
+        if !self.cards[index].matches(&self.words) {
+            self.words.clear();
+        }
+        if !self.since.holds(&self.cards[index], Local::now()) {
+            self.since = Since::All;
+        }
         self.tab = if self.cards[index].is_blocked() { Tab::Blocked } else { Tab::Board };
         self.at = Some(index);
         self.reveal();
+        true
+    }
+
+    pub fn change_range(&mut self) {
+        self.since = self.since.next();
+        self.settle();
     }
 
     fn place(&self) -> Option<(usize, usize, Vec<Vec<usize>>)> {
@@ -177,28 +319,59 @@ impl Board {
 
     pub fn act(&mut self, index: usize, cx: &mut Context<Self>) {
         self.at = Some(index);
-        let card = &mut self.cards[index];
-        let name = card.name().to_string();
-        match card.status {
-            Status::Todo => {
-                card.status = Status::Progress;
-                card.when = "Started just now".into();
-                self.tab = Tab::Board;
-                self.message = Some(format!("Prototype: your start command would run for {name}"));
-                self.reveal();
-            }
-            Status::Progress | Status::Review => {
-                self.message = Some(format!("Prototype: your open command would run for {name}"));
-            }
-            Status::Done => cx.open_url(&card.url),
+        let key = self.cards[index].key.clone();
+        if self.cards[index].status == Status::Todo {
+            self.run(key, "Started", |book, key| book.start(key), cx);
+        } else {
+            self.run(key, "Opened", |book, key| book.open_card(key), cx);
         }
     }
 
+    pub fn shift(&mut self, key: String, to: Status, cx: &mut Context<Self>) {
+        if self.cards.iter().any(|card| card.key == key && card.status != to) {
+            self.run(key, "Moved", move |book, key| book.shift(key, to), cx);
+        }
+    }
+
+    fn run(
+        &mut self,
+        key: String,
+        done: &'static str,
+        work: impl FnOnce(&Book, &str) -> anyhow::Result<String> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.busy.insert(key.clone()) {
+            return;
+        }
+        cx.notify();
+        let book = self.book.clone();
+        let working = cx.background_spawn({
+            let key = key.clone();
+            async move { work(&book, &key) }
+        });
+        cx.spawn(async move |board, cx| {
+            let result = working.await;
+            board.update(cx, |board, cx| {
+                board.busy.remove(&key);
+                board.message = Some(match result {
+                    Ok(_) => format!("{done} {key}"),
+                    Err(error) => format!("{error:#}"),
+                });
+                board.reload();
+                cx.notify();
+            })
+        })
+        .detach();
+    }
+
     pub fn action(&self, index: usize) -> &'static str {
+        let busy = self.busy.contains(&self.cards[index].key);
         match self.cards[index].status {
+            Status::Todo if busy => "Starting…",
+            _ if busy => "Working…",
             Status::Todo => "Start",
             Status::Progress | Status::Review => "Open",
-            Status::Done => "Open in Jira",
+            Status::Done => "Open page",
         }
     }
 
@@ -215,27 +388,60 @@ impl Board {
         self.scrolls[0].scroll_to_item(0);
     }
 
-    fn write_note(&mut self) {
+    fn rewrite_note(&mut self) {
+        let Some(card) = self.at.map(|index| &self.cards[index]).filter(|card| card.is_note()) else { return };
+        let (key, text) = (card.key.clone(), card.title.clone());
+        self.begin_note();
+        self.note = text;
+        self.mode = Mode::Rewrite(key);
+    }
+
+    pub fn write_note(&mut self) {
         let text = std::mem::take(&mut self.note);
-        self.mode = Mode::Browse;
-        if !text.trim().is_empty() {
-            self.words.clear();
-            self.cards.insert(0, Card::note(text.trim().to_string()));
-            self.at = Some(0);
-            self.reveal();
+        let empty = text.trim().is_empty();
+        let result = match std::mem::replace(&mut self.mode, Mode::Browse) {
+            Mode::Rewrite(key) if empty => self.book.remove_note(&key).map(|()| None),
+            Mode::Rewrite(key) => self.book.edit_note(&key, &text).map(|()| Some(key)),
+            _ if empty => Ok(None),
+            _ => self.book.add_note(&text).map(Some),
+        };
+        self.reload();
+        match result {
+            Ok(Some(key)) => {
+                self.select_key(&key);
+            }
+            Ok(None) => {}
+            Err(error) => {
+                self.note = text;
+                self.mode = Mode::Note;
+                self.message = Some(format!("{error:#}"));
+            }
+        }
+    }
+
+    pub fn is_writing(&self) -> bool {
+        matches!(self.mode, Mode::Note | Mode::Rewrite(_))
+    }
+
+    fn insert(&mut self, text: &str) {
+        if self.is_writing() {
+            self.note.push_str(text);
+        } else {
+            self.words.push_str(text);
+            self.settle();
         }
     }
 
     fn type_key(&mut self, event: &KeyDownEvent) {
-        let noting = self.mode == Mode::Note;
-        let text = if noting { &mut self.note } else { &mut self.words };
         if event.keystroke.key == "backspace" {
-            text.pop();
+            if self.is_writing() {
+                self.note.pop();
+            } else {
+                self.words.pop();
+                self.settle();
+            }
         } else if let Some(typed) = &event.keystroke.key_char {
-            text.push_str(typed);
-        }
-        if !noting {
-            self.settle();
+            self.insert(typed);
         }
     }
 
@@ -249,12 +455,18 @@ impl Board {
                 "1" => self.show(Tab::Board),
                 "2" => self.show(Tab::Blocked),
                 "f" => self.mode = Mode::Find,
+                "r" => self.refresh(true, cx),
+                "v" if self.mode != Mode::Browse => {
+                    if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                        self.insert(&text);
+                    }
+                }
                 _ => {}
             }
             return;
         }
-        match (self.mode, keys.key.as_str()) {
-            (Mode::Note, "enter") => self.write_note(),
+        match (&self.mode, keys.key.as_str()) {
+            (Mode::Note | Mode::Rewrite(_), "enter") => self.write_note(),
             (_, "enter") => {
                 if let Some(index) = self.at {
                     self.act(index, cx);
@@ -266,14 +478,17 @@ impl Board {
                 self.mode = Mode::Browse;
                 self.settle();
             }
-            (_, "down") => self.step(1),
-            (_, "up") => self.step(-1),
+            (Mode::Browse | Mode::Find, "down") => self.step(1),
+            (Mode::Browse | Mode::Find, "up") => self.step(-1),
             (Mode::Browse, "j") => self.step(1),
             (Mode::Browse, "k") => self.step(-1),
             (Mode::Browse, "left" | "h") => self.cross(-1),
             (Mode::Browse, "right" | "l") => self.cross(1),
             (Mode::Browse, "o") => self.open_url(cx),
             (Mode::Browse, "n") => self.begin_note(),
+            (Mode::Browse, "e") => self.rewrite_note(),
+            (Mode::Browse, "r") => self.refresh(true, cx),
+            (Mode::Browse, "d") => self.change_range(),
             (Mode::Browse, "/") => self.mode = Mode::Find,
             (Mode::Browse, _) => {}
             _ => self.type_key(event),

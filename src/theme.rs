@@ -132,6 +132,10 @@ const ICONS: &[(&str, &str)] = &[
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><circle cx="6.2" cy="6.2" r="4.4" fill="none" stroke="black" stroke-width="1.4"/><path d="M9.6 9.6 12.6 12.6" stroke="black" stroke-width="1.4" stroke-linecap="round"/></svg>"#,
     ),
     (
+        "refresh",
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M11.6 7a4.6 4.6 0 1 1-1.4-3.3M10.4 1.4v2.5H7.9" fill="none" stroke="black" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
+    ),
+    (
         "add",
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14"><path d="M7 3.4v7.2M3.4 7h7.2" stroke="black" stroke-width="1.3" stroke-linecap="round"/></svg>"#,
     ),

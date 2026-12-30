@@ -1,13 +1,36 @@
-use gpui::{AnyElement, ClickEvent, Context, FontWeight, div, prelude::*, px};
+use chrono::Local;
+use gpui::{AnyElement, ClickEvent, Context, FontWeight, Window, div, prelude::*, px};
 
 use crate::{
-    card::Status,
     parts::{button, chip, dot, icon, lane_icon, pill, priority, round, typed},
     state::{Board, Lane, Mode, Tab},
     theme,
 };
 
 const LANE_WIDTH: f32 = 344.;
+
+#[derive(Clone)]
+struct Dragged {
+    key: String,
+    title: String,
+}
+
+impl Render for Dragged {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .w(px(300.))
+            .p(px(12.))
+            .rounded(px(7.))
+            .bg(theme::card_active())
+            .border(px(0.5))
+            .border_color(theme::focus_line())
+            .shadow_lg()
+            .font_family(theme::FONT)
+            .text_size(px(13.))
+            .text_color(theme::loud())
+            .child(self.title.clone())
+    }
+}
 
 impl Board {
     pub fn heading(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -24,6 +47,15 @@ impl Board {
             .text_color(theme::loud())
             .child("My tickets")
             .child(div().flex_1())
+            .children(self.trouble.clone().map(|trouble| {
+                div()
+                    .max_w(px(640.))
+                    .px(px(12.))
+                    .truncate()
+                    .text_size(px(12.))
+                    .text_color(theme::orange())
+                    .child(format!("Not refreshed: {trouble}"))
+            }))
             .child(
                 div()
                     .id("new-note")
@@ -68,6 +100,11 @@ impl Board {
             )))
             .child(div().flex_1())
             .child(
+                round("refresh")
+                    .child(icon("refresh", 14., if self.refreshing { theme::accent() } else { theme::quiet() }))
+                    .on_click(cx.listener(|board, _, _, cx| board.refresh(true, cx))),
+            )
+            .child(
                 round("find")
                     .when(finding, |view| {
                         view.w(px(260.)).justify_start().px(px(10.)).gap(px(8.))
@@ -99,7 +136,8 @@ impl Board {
 
     fn lane(&self, place: usize, lane: Lane, cx: &mut Context<Self>) -> AnyElement {
         let cards = self.pick(lane);
-        let noting = lane == Lane::Todo && self.mode == Mode::Note;
+        let noting = lane == Lane::Todo && self.is_writing();
+        let movable = self.tab == Tab::Board && self.book.config.shift.is_some();
         div()
             .flex()
             .flex_none()
@@ -108,6 +146,12 @@ impl Board {
             .h_full()
             .rounded_t(px(8.))
             .bg(theme::lane())
+            .when(movable, |view| {
+                view.drag_over::<Dragged>(|style, _, _, _| style.bg(theme::card()))
+                    .on_drop(cx.listener(move |board, dragged: &Dragged, _, cx| {
+                        board.shift(dragged.key.clone(), lane.status(), cx);
+                    }))
+            })
             .child(
                 div()
                     .flex()
@@ -126,6 +170,25 @@ impl Board {
                     )
                     .child(div().pl(px(9.)).child(cards.len().to_string()))
                     .child(div().flex_1())
+                    .when(lane == Lane::Done, |view| {
+                        view.child(
+                            div()
+                                .id("range")
+                                .flex()
+                                .items_center()
+                                .h(px(24.))
+                                .px(px(8.))
+                                .rounded(px(6.))
+                                .text_size(px(12.))
+                                .cursor_pointer()
+                                .hover(|style| style.bg(theme::card()).text_color(theme::loud()))
+                                .child(self.since.title())
+                                .on_click(cx.listener(|board, _, _, cx| {
+                                    board.change_range();
+                                    cx.notify();
+                                })),
+                        )
+                    })
                     .when(lane == Lane::Todo, |view| {
                         view.child(
                             div()
@@ -158,13 +221,13 @@ impl Board {
                     .px(px(8.5))
                     .overflow_y_scroll()
                     .track_scroll(&self.scrolls[place])
-                    .when(noting, |view| view.child(self.composer()))
+                    .when(noting, |view| view.child(self.composer(cx)))
                     .children(cards.into_iter().map(|index| self.card(index, cx)).collect::<Vec<_>>()),
             )
             .into_any_element()
     }
 
-    fn composer(&self) -> impl IntoElement + use<> {
+    fn composer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         div()
             .flex_none()
             .p(px(12.))
@@ -173,18 +236,26 @@ impl Board {
             .border(px(0.5))
             .border_color(theme::focus_line())
             .child(typed(&self.note, "Write a note", true))
-            .child(div().flex().justify_end().pt(px(14.)).child(button("save", "Save")))
+            .child(div().flex().justify_end().pt(px(14.)).child(button("save", "Save").on_click(cx.listener(
+                |board, _, _, cx| {
+                    board.write_note();
+                    cx.notify();
+                },
+            ))))
     }
 
     fn card(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let card = &self.cards[index];
-        let at = self.mode != Mode::Note && self.at == Some(index);
-        let status = match card.status {
-            Status::Todo => Lane::Todo,
-            Status::Progress => Lane::Progress,
-            Status::Review => Lane::Review,
-            Status::Done => Lane::Done,
-        };
+        let at = !self.is_writing() && self.at == Some(index);
+        let busy = self.busy.contains(&card.key);
+        let movable = self.tab == Tab::Board && self.book.config.shift.is_some() && !card.is_note();
+        let status = Tab::Board
+            .lanes()
+            .iter()
+            .copied()
+            .find(|lane| lane.status() == card.status)
+            .expect("every status has a column");
+        let dragged = Dragged { key: card.key.clone(), title: card.title.clone() };
         div()
             .id(("card", index))
             .group("card")
@@ -199,8 +270,13 @@ impl Board {
             .border(px(0.5))
             .border_color(if at { theme::focus_line() } else { theme::line() })
             .hover(|style| style.bg(theme::card_active()))
-            .when(!card.key.is_empty(), |view| {
-                view.child(
+            .when(movable, |view| {
+                view.on_drag(dragged, |dragged, _, _, cx| {
+                    let dragged = dragged.clone();
+                    cx.new(|_| dragged)
+                })
+            })
+            .child(
                     div()
                         .pl(px(4.))
                         .pb(px(4.))
@@ -208,8 +284,7 @@ impl Board {
                         .line_height(px(16.))
                         .font_features(theme::even_digits())
                         .child(card.key.clone()),
-                )
-            })
+            )
             .child(
                 div()
                     .flex()
@@ -235,15 +310,15 @@ impl Board {
                     .when(card.is_blocked() && card.flagged, |view| {
                         view.child(chip(icon("flag", 12., theme::orange()), "Flagged"))
                     })
-                    .child(chip(dot(&card.kind), card.kind.clone())),
+                    .when(!card.kind.is_empty(), |view| view.child(chip(dot(&card.kind), card.kind.clone()))),
             )
-            .child(div().pl(px(2.)).pt(px(10.)).text_size(px(12.)).line_height(px(16.)).child(card.when.clone()))
+            .child(div().pl(px(2.)).pt(px(10.)).text_size(px(12.)).line_height(px(16.)).child(card.dated(Local::now())))
             .child(
                 div()
                     .absolute()
                     .right(px(8.))
                     .bottom(px(8.))
-                    .when(!at, |view| view.invisible().group_hover("card", |style| style.visible()))
+                    .when(!at && !busy, |view| view.invisible().group_hover("card", |style| style.visible()))
                     .child(button(("act", index), self.action(index)).on_click(cx.listener(move |board, _, _, cx| {
                         cx.stop_propagation();
                         board.act(index, cx);

@@ -25,17 +25,18 @@ jobs:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
       - name: Build
-        run: cargo build --locked --features capture
+        run: cargo build --locked
       - name: Draw
         timeout-minutes: 5
         run: |
           mkdir pictures
-          draw() { target/debug/board --data example.json "$@"; }
-          draw --tab board --capture pictures/board.png
-          draw --tab blocked --capture pictures/blocked.png
-          draw --step move:560,480 --capture pictures/pointer.png
-          draw --step key:n --step "type:Ask the shop team about gift cards" --capture pictures/note.png
-          draw --step key:/ --step type:price --capture pictures/find.png
+          draw() { target/debug/board --config example.toml shot "$@"; }
+          draw pictures/board.png --tab board
+          draw pictures/blocked.png --tab blocked
+          draw pictures/pointer.png --step move:560,480
+          draw pictures/note.png --step key:n --step "type:Ask the shop team about gift cards"
+          draw pictures/find.png --step key:/ --step type:price
+          draw pictures/dragged.png --step "drag:180,200>560,700"
           sips -g pixelWidth -g pixelHeight pictures/*.png
       - uses: actions/upload-artifact@v7
         with:

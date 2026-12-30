@@ -1,0 +1,13 @@
+state = ".example"
+
+[[tickets]]
+run = "cat example.json"
+
+[start]
+run = "echo Would start $BOARD_KEY"
+
+[open]
+run = "echo Would open $BOARD_KEY"
+
+[move]
+run = "echo Would move $BOARD_KEY to $BOARD_TARGET"

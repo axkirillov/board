@@ -77,6 +77,10 @@ impl Stage {
                 self.click(at, 1)?;
                 self.click(at, 2)
             }
+            "drag" => {
+                let (from, to) = value.split_once('>').ok_or_else(|| anyhow::anyhow!("expected x,y>x,y"))?;
+                self.drag(place(from)?, place(to)?)
+            }
             "shot" => self.save(value),
             other => anyhow::bail!("unknown step {other}"),
         }
@@ -100,6 +104,27 @@ impl Stage {
             position,
             pressed_button,
             modifiers: Modifiers::default(),
+        }))
+    }
+
+    fn drag(&mut self, from: Point<Pixels>, to: Point<Pixels>) -> anyhow::Result<()> {
+        self.travel(from, None)?;
+        self.send(PlatformInput::MouseDown(MouseDownEvent {
+            button: MouseButton::Left,
+            position: from,
+            modifiers: Modifiers::default(),
+            click_count: 1,
+            first_mouse: false,
+        }))?;
+        for part in 1..=4 {
+            self.travel(from + (to - from) * (part as f32 / 4.), Some(MouseButton::Left))?;
+            self.settle()?;
+        }
+        self.send(PlatformInput::MouseUp(MouseUpEvent {
+            button: MouseButton::Left,
+            position: to,
+            modifiers: Modifiers::default(),
+            click_count: 1,
         }))
     }
 

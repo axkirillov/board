@@ -1,0 +1,55 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --locked
+      - name: Build without pictures
+        run: cargo check --locked --no-default-features
+      - name: Control an open window
+        timeout-minutes: 3
+        env:
+          BOARD_CONFIG: example.toml
+        run: |
+          board=target/debug/board
+          $board list
+          $board > window.log 2>&1 &
+          for _ in $(seq 60); do $board find 2>/dev/null && break; sleep 1; done
+          $board select SHOP-14
+          $board shot selected.png
+          $board tab blocked
+          $board find price
+          $board shot found.png
+          $board find
+          $board note add "Ask the shop team about gift cards"
+          $board tab board
+          $board shot noted.png
+          if $board select SHOP-999; then exit 1; fi
+          kill %1
+          cat window.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window
+          path: |
+            *.png
+            window.log
+          if-no-files-found: ignore
